@@ -131,7 +131,7 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("a reverse holo stays marked on a small tile", revTile.getBoundingClientRect().width <= 60 && revMark.offsetWidth > 0);
       $("#grid").style.width = ""; pickRow(perRow()[0], ""); chip("reverse", "hide"); await sleep(50);
       chip("sort", "price-desc");
-      const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
+      const first = byId[$("#grid").querySelector(".tile:not([hidden]) .art").dataset.id];
       ok("sorting by price puts the dearest shown card first", prices[first.id] === Math.max(...visible().map((x) => prices[x.id] ?? 0)));
       chip("sort", "set");
 
@@ -201,6 +201,20 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
         && !document.querySelector("#active-filters [data-clear]") && visible().every((x) => qty(x) > 0));
       chip("energy", "Fire"); document.querySelector("#active-filters [data-clear]").click();
       ok("Clear all removes every filter", f.show === "all" && f.energy === "" && $("#active-filters").hidden && visible().length === 452);
+
+      const heads = () => [...document.querySelectorAll("#grid .set-h")].filter((h) => !h.hidden);
+      const cardOf = (e) => byId[e?.querySelector(".art")?.dataset.id];
+      ok("sorted by set, each set starts with a heading and its count", heads().length === 4 && heads().every((h) => {
+        let e = h.nextElementSibling; while (e && e.hidden) e = e.nextElementSibling;
+        const s = sets.find((x) => x.id === h.dataset.set), pool = cards.filter((x) => x.set === s.id && inView(x));
+        return cardOf(e)?.set === s.id && h.textContent.includes(s.name)
+          && h.textContent.includes(`${pool.filter((x) => qty(x) > 0).length} of ${pool.length} owned`);
+      }));
+      chip("sort", "price-desc");
+      ok("other sorts have no set headings", heads().length === 0);
+      chip("sort", "set"); document.querySelector('#sets [data-set="me05"]').click();
+      ok("one set shown needs no heading", heads().length === 0);
+      document.querySelector('#sets [data-set="all"]').click();
 
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
