@@ -191,6 +191,17 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       $("#toast-undo").click(); await sleep(1000);
       ok("Undo puts the count back and saves it", qty(sk) === skBefore && rowOf(sk) === skBefore && $("#toast").hidden);
 
+      const activeChips = () => [...document.querySelectorAll("#active-filters .chip")].map((b) => b.textContent.replace("×", "").trim());
+      ok("with no filters on, there are no filter chips", $("#active-filters").hidden && !activeChips().length);
+      chip("show", "owned"); chip("rarity", "Rare");
+      ok("each active filter shows as a chip, with Clear all", !$("#active-filters").hidden && activeChips().join() === "Owned,Rare"
+        && !!document.querySelector("#active-filters [data-clear]"));
+      document.querySelector('#active-filters .chip[data-key="rarity"]').click();
+      ok("a chip's × removes just that filter", f.rarity === "" && f.show === "owned" && activeChips().join() === "Owned"
+        && !document.querySelector("#active-filters [data-clear]") && visible().every((x) => qty(x) > 0));
+      chip("energy", "Fire"); document.querySelector("#active-filters [data-clear]").click();
+      ok("Clear all removes every filter", f.show === "all" && f.energy === "" && $("#active-filters").hidden && visible().length === 452);
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
       __signOutFail = true; $("#signout").click();
