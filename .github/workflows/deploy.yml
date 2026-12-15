@@ -1,0 +1,73 @@
+# Publishes docs/ to GitHub Pages with fresh Cardmarket prices: on every push
+# to main, and daily after Cardmarket updates its price guide (about 01:40
+# UTC). The daily run also commits prices.json, so a Pages build from the
+# branch ships it too (whichever Pages source is set) and the repo never goes
+# quiet long enough for GitHub to switch the schedule off (60 days).
+name: Deploy site
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # prices.py only writes prices.json once the download succeeds, so on a
+      # Cardmarket outage the committed copy from the last good run is kept.
+      - run: python3 prices.py docs || echo "::warning::Cardmarket prices failed; keeping the committed prices.json"
+      - name: Commit the new prices
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/prices.json
+          git diff --cached --quiet || { git commit -m "chore(data): update prices" && git push; }
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+  # A job of its own, as deploy-pages asks. It looks the run's artifacts up once:
+  # straight after the upload, in the same job, it often found none yet (9 of 39
+  # runs on the Riftbound site). And rerunning that job uploaded a second one,
+  # which it refuses too. Here "Re-run failed jobs" retries only the deploy.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+  # Supabase pauses a free project that "does not receive sufficient user
+  # database activity over the past week"
+  # (https://supabase.com/docs/guides/platform/free-project-pausing), and she
+  # may not open the site for a week. A REST read runs a query in Postgres, so
+  # this daily one keeps the project awake. The page's key is the anon role,
+  # which supabase.sql gives no access to owned: Postgres refuses with 42501
+  # (HTTP 401), which still shows the query reached the database. Anything else,
+  # a paused project or a key the gateway refuses, fails the run, so a pause
+  # shows up here. Its own job, so it never holds back the site or the prices.
+  keep-awake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Query the Supabase project
+        run: |
+          url=$(sed -n 's/^const SUPABASE_URL = "\(.*\)";$/\1/p' docs/index.html)
+          key=$(sed -n 's/^const SUPABASE_KEY = "\(.*\)";$/\1/p' docs/index.html)
+          if [ -z "$url" ]; then echo "Supabase isn't set up in docs/index.html yet; nothing to keep awake."; exit 0; fi
+          body="$RUNNER_TEMP/supabase.json"; rm -f "$body"
+          code=$(curl -sS --max-time 30 -o "$body" -w '%{http_code}' -H "apikey: $key" "$url/rest/v1/owned?select=card_id&limit=1") || code=000
+          if [ "$code" = 200 ] || { [ "$code" = 401 ] && grep -q '"42501"' "$body"; }; then echo "Supabase answered $code from the database."; exit 0; fi
+          echo "::error::Supabase answered $code: $(head -c 500 "$body" 2>/dev/null). A paused project is restored from the Supabase dashboard; a wrong URL or key is fixed in docs/index.html."
+          exit 1
