@@ -231,6 +231,28 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("Grid brings the tiles back", !$("#grid").classList.contains("list") && local.get("pk-view") === "grid"
         && sk.t.tile.getBoundingClientRect().height > 90);
 
+      chip("sort", "price-desc");
+      const order = [...$("#grid").querySelectorAll(".tile:not([hidden]) .art")].map((a) => byId[a.dataset.id]);
+      const pos = () => $("#card-pos")?.textContent, title = () => $("#card-body h2").textContent;
+      order[0].t.tile.querySelector(".art").click();
+      ok("details from the grid say where the card is among those shown", pos() === `1 of ${order.length}` && $("#card-prev").disabled);
+      $("#card-next").click();
+      ok("Next shows the next card shown, in the grid's order", title() === order[1].name && pos() === `2 of ${order.length}`);
+      $("#card").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      ok("the right arrow key goes on", title() === order[2].name);
+      const pic = $("#card-body .pager");
+      pic.dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200, bubbles: true }));
+      pic.dispatchEvent(new PointerEvent("pointerup", { clientX: 120, clientY: 210, bubbles: true }));
+      ok("swiping left goes on", title() === order[3].name);
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, bubbles: true }));  // the sheet was rebuilt
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, bubbles: true }));
+      ok("swiping right goes back", title() === order[2].name);
+      $("#card").close(); chip("sort", "set");
+      location.hash = "stats"; await sleep(50);
+      document.querySelector("#stat-top .nm").click();
+      ok("details opened from Stats show just that card", $("#card").open && !$("#card-pos") && !$("#card-next"));
+      $("#card").close(); location.hash = "collection"; await sleep(50);
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
       __signOutFail = true; $("#signout").click();
