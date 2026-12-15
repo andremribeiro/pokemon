@@ -216,6 +216,21 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("one set shown needs no heading", heads().length === 0);
       document.querySelector('#sets [data-set="all"]').click();
 
+      const viewBtn = (v) => document.querySelector(`#view-switch [data-view="${v}"]`);
+      ok("the collection starts as a grid", viewBtn("grid").getAttribute("aria-pressed") === "true" && !$("#grid").classList.contains("list"));
+      viewBtn("list").click();
+      const lt = sk.t.tile.getBoundingClientRect();
+      ok("List shows one card per row and is kept", $("#grid").classList.contains("list") && local.get("pk-view") === "list"
+        && lt.width > $("#grid").getBoundingClientRect().width * 0.9 && lt.height < 90
+        && $("#view-collection select.per-row").hidden);
+      const skNow = qty(sk);
+      sk.t.add.click(); await sleep(50);
+      ok("a row's round button adds a copy", qty(sk) === skNow + 1 && sk.t.qty.textContent === String(skNow + 1));
+      $("#toast-undo").click(); await sleep(50);
+      viewBtn("grid").click();
+      ok("Grid brings the tiles back", !$("#grid").classList.contains("list") && local.get("pk-view") === "grid"
+        && sk.t.tile.getBoundingClientRect().height > 90);
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
       __signOutFail = true; $("#signout").click();
