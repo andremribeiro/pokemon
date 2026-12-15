@@ -264,8 +264,8 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       pinch.dispatchEvent(new PointerEvent("pointerup", { clientX: 150, clientY: 200, isPrimary: true, bubbles: true }));
       ok("a pinch on the picture isn't a swipe", title() === order[3].name);
       ok("the picture can't be dragged off, which would stop a mouse swipe", [...document.querySelectorAll("#card-body .shot img")].every((i) => !i.draggable));
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, bubbles: true }));  // the sheet was rebuilt
-      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, bubbles: true }));
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 200, isPrimary: true, bubbles: true }));  // the sheet was rebuilt
+      $("#card-body .pager").dispatchEvent(new PointerEvent("pointerup", { clientX: 280, clientY: 190, isPrimary: true, bubbles: true }));
       ok("swiping right goes back", title() === order[2].name);
       $("#card").close(); order[1].t.tile.querySelector(".art").click(); $("#card-prev").focus(); $("#card-prev").click();
       ok("at the first card the focus moves to Next instead of being lost", title() === order[0].name && document.activeElement === $("#card-next"));
