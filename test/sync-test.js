@@ -253,6 +253,28 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("details opened from Stats show just that card", $("#card").open && !$("#card-pos") && !$("#card-next"));
       $("#card").close(); location.hash = "collection"; await sleep(50);
 
+      const typed = (v) => { $("#pack-nos").value = v; $("#pack-nos").dispatchEvent(new Event("input")); };
+      const packRows = () => [...document.querySelectorAll("#pack-list .pack-row")];
+      const packed = () => document.querySelector('#pack-sets [aria-pressed="true"]')?.dataset.set;
+      $("#open-pack").click();
+      ok("Add a pack starts on the newest set when All sets is picked", $("#pack").open && packed() === sets[0].id && $("#pack-add").disabled);
+      $("#pack").close(); document.querySelector('#sets [data-set="me06"]').click(); $("#open-pack").click();
+      ok("Add a pack starts on the set picked in the strip", packed() === "me06");
+      const [pa, pb, pr] = ["me06-002", "me06-010", "me06-003|reverse"].map((id) => byId[id]), was = [pa, pb, pr].map(qty);
+      typed("2, 010 3r 2 999");
+      ok("each typed number lists its card; a repeat counts twice, an r means the reverse holo, an unknown number says so",
+        packRows().map((r) => r.dataset.id ?? "miss").join() === `${pa.id},${pb.id},${pr.id},miss`
+        && packRows()[0].querySelector(".n strong").textContent === "+2" && packRows()[3].textContent.includes("999")
+        && $("#pack-add").textContent === "Add 4 cards" && !$("#pack-add").disabled);
+      $("#pack-add").click(); await sleep(1000);
+      ok("Add puts the pack in, in one save, and says so", !$("#pack").open && [pa, pb, pr].map(qty).join() === `${was[0] + 2},${was[1] + 1},${was[2] + 1}`
+        && rowOf(pa) === was[0] + 2 && rowOf(pr) === was[2] + 1 && $("#toast-text").textContent === "Added 4 cards from Delta Reign.");
+      $("#toast-undo").click(); await sleep(1000);
+      ok("Undo takes the whole pack back out", [pa, pb, pr].map(qty).join() === was.join() && rowOf(pa) === was[0] && rowOf(pr) === was[2]);
+      $("#open-pack").click(); document.querySelector('#pack-sets [data-set="30th"]').click(); typed("r g");
+      ok("a card printed with a letter is found by it, not taken for a reverse holo", packRows().map((r) => r.dataset.id).join() === "30th-R,30th-G");
+      $("#pack").close(); document.querySelector('#sets [data-set="all"]').click();
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
       __signOutFail = true; $("#signout").click();
@@ -260,6 +282,7 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("a failed sign-out keeps the device copy", JSON.parse(localStorage.getItem("pk-saved"))[c.id] === 8 && editable());
       __signOutFail = false; $("#signout").click();
       await sleep(300);
+      ok("signed out, there's no Add a pack", $("#open-pack").hidden);
       ok("sign-out clears the device copy", !localStorage.getItem("pk-saved").includes(c.id) && document.body.classList.contains("ro"));
       location.hash = "stats"; await sleep(50);
       ok("with nothing owned, Most valuable says so", ($("#stat-top")?.textContent ?? "").includes("Cards you own with a price show up here."));
