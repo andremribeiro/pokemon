@@ -181,6 +181,16 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("without prices, Stats hides the value and says prices aren't loaded", $("#worth").hidden && $("#stat-top").textContent === "Prices aren't loaded.");
       prices = heldPrices; pricesDate = heldDate; renderAll();
 
+      // Collection UI: undo, filter chips, set headings, list view, paging through details, adding a pack.
+      location.hash = "collection"; await sleep(50);
+      const rowOf = (x) => __db.find((r) => r.card_id === x.id && r.user_id === "u1")?.n ?? 0;
+      const sk = byId["me06-002"], skBefore = qty(sk);
+      sk.t.add.click(); await sleep(50);
+      ok("a tap says what changed, with Undo", !$("#toast").hidden && !$("#toast-undo").hidden
+        && $("#toast-text").textContent === `Added ${sk.name}. You have ${skBefore + 1}.`);
+      $("#toast-undo").click(); await sleep(1000);
+      ok("Undo puts the count back and saves it", qty(sk) === skBefore && rowOf(sk) === skBefore && $("#toast").hidden);
+
       location.hash = "%E0%A4%A"; await sleep(50);
       ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
       __signOutFail = true; $("#signout").click();
