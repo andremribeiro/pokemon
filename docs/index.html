@@ -771,7 +771,8 @@ $("#toast-undo").addEventListener("click", () => {
 /* ---------- Add a pack ---------- */
 
 let packSet = null;
-const norm = (no) => no.toLowerCase().replace(/^0+(?=.)/, "");  // leading zeros are optional when typing
+// As printed ("007/298") or not, leading zeros optional, after a letter too ("T1" is T01).
+const norm = (no) => no.toLowerCase().replace(/\/.*/, "").replace(/(^|[a-z])0+(?=\d)/g, "$1");
 // A typed number: the card printed with it; failing that, an r on the end means the reverse holo
 // (Mew is printed B, G and R, so "r" alone is that card).
 function packFind(set, tok) {
@@ -815,6 +816,7 @@ function buildPack() {
   $("#pack-nos").addEventListener("input", renderPack);
   $("#open-pack").addEventListener("click", () => {
     packSet = sets.some((s) => s.id === f.set) ? f.set : sets[0].id;
+    $("#pack-nos").value = "";  // each pack starts empty, not with numbers left from another set
     renderPack();
     $("#pack").showModal();
     $("#pack-sets [aria-pressed=true]").scrollIntoView({ block: "nearest", inline: "nearest" });  // on a phone it may be past the edge
@@ -824,7 +826,6 @@ function buildPack() {
     const { picks, total } = packPicks();
     if (!total || !editable()) return;
     addCopies(picks.map(({ c, k }) => [c, k]), `Added ${many(total, "card")} from ${sets.find((s) => s.id === packSet).name}.`);
-    $("#pack-nos").value = "";
     $("#pack").close();
   });
 }
@@ -978,6 +979,7 @@ function renderAll() {
   renderCollection();
   if (!$("#view-stats").hidden) renderStats();
   if ($("#card").open) renderCard();
+  if ($("#pack").open) renderPack();  // its counts
 }
 
 /* ---------- Sync ---------- */
