@@ -163,7 +163,12 @@ select.chip { font-family: inherit; color: inherit; }
   .meta { flex-direction: column; gap: 0; }
   .rev { left: 3px; bottom: 3px; padding: 0 5px; line-height: 18px; font-size: 10px; }
 }
-@container (max-width: 80px) { .rev { display: none; } }  /* it would cover the add button; the card's details still say */
+/* The label would cover the add button, but a reverse holo has its card's picture, so it keeps a corner "R";
+   the text stays for screen readers. */
+@container (max-width: 80px) {
+  .rev { left: auto; bottom: auto; top: 2px; right: 2px; width: 16px; padding: 0; font-size: 0; line-height: 16px; text-align: center; }
+  .rev::after { content: "R"; font-size: 10px; }
+}
 @container (max-width: 60px) {  /* too narrow for set and price to read; the card's details still have them */
   .qty { top: 2px; left: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
   .add { right: 2px; bottom: 2px; width: 20px; height: 20px; font-size: 15px; line-height: 20px; }

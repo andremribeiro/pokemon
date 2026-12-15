@@ -120,6 +120,11 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       ok("Per row sets the collection's columns and is kept", perRow().length === 1 && autoCols !== 2 && cols() === 2 && local.get("pk-per-row") === 2);
       pickRow(perRow()[0], ""); await sleep(50);
       ok("Per row: auto fits the width again", cols() === autoCols && local.get("pk-per-row") === 0);
+      // A reverse holo has its card's picture, so a tile too small for the label still needs a mark (6 per row on a phone).
+      chip("reverse", "show"); pickRow(perRow()[0], "6"); $("#grid").style.width = "360px"; await sleep(100);
+      const revTile = byId["me05-001|reverse"].t.tile, revMark = revTile.querySelector(".rev");
+      ok("a reverse holo stays marked on a small tile", revTile.getBoundingClientRect().width <= 60 && revMark.offsetWidth > 0);
+      $("#grid").style.width = ""; pickRow(perRow()[0], ""); chip("reverse", "hide"); await sleep(50);
       chip("sort", "price-desc");
       const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
       ok("sorting by price puts the dearest shown card first", prices[first.id] === Math.max(...visible().map((x) => prices[x.id] ?? 0)));
