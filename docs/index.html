@@ -362,6 +362,8 @@ const many = (n, word) => `${fmt(n)} ${n === 1 ? word : `${word}s`}`;
 const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" });
 const euro = (x) => (x == null ? "" : money.format(x));
 const hasWords = (hay, q) => q.split(/\s+/).every((w) => hay.includes(w));  // every typed word, in any order
+// Search ignores capitals and accents, so "pokemon" finds Pokémon Catcher without a long-press for é.
+const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const IDLE = "All changes saved.";
 const SORTS = [["set", "Set and number"], ["price-desc", "Price, high to low"], ["price-asc", "Price, low to high"], ["name", "Name"]];
 const SORTERS = {  // stable sorts: ties keep set order; unpriced cards go last
@@ -449,7 +451,7 @@ function buildCollection() {
   });
 
   setChips($("#sets"), (set) => { f.set = set; applyFilters(); });
-  $("#q").addEventListener("input", (e) => { f.q = e.target.value.trim().toLowerCase(); applyFilters(); });
+  $("#q").addEventListener("input", (e) => { f.q = fold(e.target.value.trim()); applyFilters(); });
 
   // Options in the order the cards first show them, which is set and number order (Pokémon rarities vary by era).
   const seen = (pick) => [...new Set(cards.flatMap(pick))];
@@ -534,7 +536,7 @@ function matches(c) {
   if (f.rarity && c.rarity !== f.rarity) return false;
   if (f.category && c.category !== f.category) return false;
   if (f.energy && !c.energy.includes(f.energy)) return false;
-  return !f.q || hasWords(`${c.name} ${c.set} ${c.no} ${c.set}${c.no}`.toLowerCase(), f.q);
+  return !f.q || hasWords(fold(`${c.name} ${c.set} ${c.no} ${c.set}${c.no}`), f.q);
 }
 
 // Filters apply on filter changes only, so a card you just marked stays put

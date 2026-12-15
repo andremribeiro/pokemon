@@ -105,6 +105,11 @@ const resume = () => document.dispatchEvent(new Event("visibilitychange"));
       chip("rarity", "");
       search("pikachu 030");
       ok("name and number find one Pikachu", visible().length === 1 && visible()[0] === byId["30th-030"]);
+      const onlyNamed = (name) => visible().length > 0 && visible().every((x) => x.name === name);
+      search("pokemon catcher");
+      ok("search finds a name without its accents", onlyNamed("Pokémon Catcher"));
+      search("POKÉ pad");
+      ok("search with accents and capitals still finds the name", onlyNamed("Poké Pad"));
       search("");
 
       const pressed = (sel) => document.querySelector(sel)?.getAttribute("aria-pressed") === "true";
