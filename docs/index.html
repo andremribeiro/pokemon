@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0f13" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pokémon">
+<title>Pokémon Collection</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"
+  integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<style>
+/* Layout: quiet monochrome chrome so the card art carries all the colour.
+   One family (Geist), tabular figures for counts and prices, a bottom tab bar on phones. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --soft: #eaecf0; --line: #dfe2e8;
+  --ink: #121419; --ink-2: #5c6370; --primary: #121419; --on-primary: #ffffff;
+  --good: #1b7f45; --bad: #c0362c; --warn: #96610a;
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --card-radius: 4.8% / 3.4%;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0f13; --surface: #16191f; --soft: #1e222a; --line: #262b34;
+    --ink: #eef0f3; --ink-2: #9aa2b0; --primary: #eef0f3; --on-primary: #0d0f13;
+    --good: #55c588; --bad: #f2776c; --warn: #e2aa48; color-scheme: dark;
+  }
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased;
+  padding-block: env(safe-area-inset-top, 0px) calc(48px + env(safe-area-inset-bottom, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button { touch-action: manipulation; font: inherit; color: inherit; }
+a { color: inherit; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.muted { color: var(--ink-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Header and navigation */
+.top .wrap { display: flex; align-items: center; gap: 24px; min-height: 60px; }
+.brand { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; text-decoration: none; }
+.tabs { display: flex; gap: 4px; }
+.tabs a, .tabbar a { text-decoration: none; color: var(--ink-2); font-weight: 550; padding: 7px 12px; border-radius: 999px; }
+.tabs a[aria-current], .tabbar a[aria-current] { color: var(--ink); background: var(--soft); }
+.account { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tabbar { display: none; }
+@media (max-width: 720px) {
+  .tabs { display: none; }
+  .account span { display: none; }
+  .tabbar {
+    display: flex; gap: 6px; position: fixed; inset: auto 0 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
+    padding: 8px max(16px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .tabbar a { flex: 1; text-align: center; padding: 10px 4px; white-space: nowrap; }
+  body { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Controls */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; cursor: pointer; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line); font-weight: 550; font-size: 14px; white-space: nowrap;
+}
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.btn.quiet { background: transparent; }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .45; cursor: default; }
+.badge { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 12px; line-height: 20px; text-align: center; }
+input[type="search"], input[type="email"], input[type="password"] {
+  font: inherit; font-size: 16px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px; min-width: 0;
+}
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.chip[aria-pressed="true"], .chip[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+a.chip { text-decoration: none; }
+select.chip { font-family: inherit; color: inherit; }
+@media (pointer: coarse) { select.chip { font-size: 16px; } }  /* iOS zooms the page into a smaller control on tap */
+.chip small { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+
+.status { margin: 0; padding-block: 6px; font-size: 13px; color: var(--ink-2); min-height: 32px; }
+.status.err { color: var(--bad); }
+#discard { margin-bottom: 12px; }
+.login { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; margin-bottom: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.login p { flex-basis: 100%; margin: 0 0 4px; }
+.login input { flex: 1 1 200px; }
+.login .login-alt { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 0; font-size: 14px; }
+
+/* Collection */
+.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; padding-block: 8px 16px; }
+.summary { margin: 6px 0 0; color: var(--ink-2); max-width: 60ch; }
+.worth { display: grid; justify-items: start; gap: 2px; margin-bottom: 24px; }
+.worth-value { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.worth-label { font-size: 13px; color: var(--ink-2); text-wrap: pretty; }
+.summary strong { color: var(--ink); font-weight: 600; }
+.toolbar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; display: flex; gap: 8px; padding-block: 10px;
+  background: var(--bg);
+}
+.toolbar input { flex: 1; }
+.sets { padding-block: 4px 14px; }
+.sets > .chips + .chips { margin-top: 8px; }
+.sets .chip { flex-direction: column; align-items: stretch; gap: 4px; border-radius: 14px; padding: 8px 14px; text-align: left; }
+.progress { height: 3px; border-radius: 2px; background: var(--soft); overflow: hidden; }
+.chip[aria-pressed="true"] .progress { background: rgb(127 127 127 / .35); }
+.progress i { display: block; height: 100%; background: currentColor; }
+.count { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+.count-row { margin-bottom: 4px; }
+.count-row .count { margin: 0 auto 0 0; }
+.empty { padding: 48px 0; text-align: center; color: var(--ink-2); }
+
+/* --grid-cols is the Per row setting; unset, each grid fits as many cards as its width allows. */
+.grid { display: grid; grid-template-columns: var(--grid-cols, repeat(auto-fill, minmax(156px, 1fr))); gap: 22px 16px; }
+@media (max-width: 560px) { .grid { grid-template-columns: var(--grid-cols, repeat(3, minmax(0, 1fr))); gap: 14px 8px; } }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; container-type: inline-size; }
+.frame { position: relative; }
+.art {
+  display: grid; place-items: center; width: 100%; max-width: 100%; aspect-ratio: 200 / 279; padding: 8px; border: 0; cursor: pointer;
+  border-radius: var(--card-radius); background: var(--soft) no-repeat; background-size: 800% 500%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .14); font-size: 12px; color: var(--ink-2);
+}
+.tile.missing .art { filter: saturate(.15) brightness(1.04); opacity: .5; }
+@media (prefers-color-scheme: dark) { .tile.missing .art { filter: saturate(.15) brightness(.8); opacity: .55; } }
+.qty {
+  position: absolute; top: 7px; left: 7px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); font-size: 13px; font-weight: 650; line-height: 24px; text-align: center;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.add {
+  position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--surface); color: var(--ink); font-size: 22px; line-height: 36px; box-shadow: 0 2px 8px rgb(0 0 0 / .25);
+}
+.ro .add { display: none; }
+.rev {
+  position: absolute; left: 6px; bottom: 6px; padding: 0 8px; border-radius: 999px; line-height: 22px; pointer-events: none;
+  background: #dfe6f0; color: #1d2a3a; font-size: 12px; font-weight: 650; box-shadow: 0 2px 8px rgb(0 0 0 / .25);
+}
+.name { font-size: 13px; font-weight: 550; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tile.missing .name { color: var(--ink-2); }
+/* Small tiles (many per row): smaller badges and button, so the card still shows; set and price stack. */
+@container (max-width: 100px) {
+  .qty { top: 4px; left: 4px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 12px; line-height: 20px; }
+  .add { right: 3px; bottom: 3px; width: 26px; height: 26px; font-size: 17px; line-height: 26px; }
+  .meta { flex-direction: column; gap: 0; }
+  .rev { left: 3px; bottom: 3px; padding: 0 5px; line-height: 18px; font-size: 10px; }
+}
+@container (max-width: 80px) { .rev { display: none; } }  /* it would cover the add button; the card's details still say */
+@container (max-width: 60px) {  /* too narrow for set and price to read; the card's details still have them */
+  .qty { top: 2px; left: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+  .add { right: 2px; bottom: 2px; width: 20px; height: 20px; font-size: 15px; line-height: 20px; }
+  .meta { display: none; }
+}
+@container (max-width: 40px) { .qty, .add { display: none; } }  /* an overview: the badge and button would cover the card; a tap opens it */
+
+/* Sheets (filters, card details) */
+dialog.sheet {
+  border: 0; padding: 0; color: var(--ink); background: var(--surface); width: min(760px, 100vw - 32px);
+  max-height: min(88vh, 900px); border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / .35);
+}
+dialog.sheet::backdrop { background: rgb(8 10 14 / .5); }
+@media (max-width: 720px) {
+  dialog.sheet { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 20px 20px 0 0; max-height: 92vh; }
+}
+.sheet-in { padding: 20px max(20px, env(safe-area-inset-left, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 18px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.close { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--soft); cursor: pointer; font-size: 20px; line-height: 36px; }
+.groups { display: grid; gap: 18px; }
+.group { display: grid; gap: 8px; }
+.group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.group .chips { flex-wrap: wrap; overflow: visible; }
+.sheet-foot { display: flex; justify-content: space-between; gap: 8px; }
+
+.detail { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 720px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail .shot { max-width: 260px; justify-self: center; width: 100%; } }
+.shot {
+  position: relative; width: 100%; aspect-ratio: 200 / 279; border-radius: var(--card-radius); overflow: hidden;
+  background: var(--soft) no-repeat; background-size: 800% 500%;
+}
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.facts { display: grid; gap: 14px; min-width: 0; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--soft); font-size: 13px; }
+.price { font-variant-numeric: tabular-nums; }
+.price-big { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-size: 20px; cursor: pointer; }
+.stepper button:disabled { opacity: .4; cursor: default; }
+.stepper output { min-width: 28px; text-align: center; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stepper span { color: var(--ink-2); font-size: 14px; min-width: 90px; }
+
+
+/* Stats */
+.stat-h { margin: 8px 0 10px; }
+.stat-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.stat-set { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+.stat-line { display: flex; justify-content: space-between; gap: 8px; }
+.stat-set small { color: var(--ink-2); font-size: 12px; }
+.stat-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px; max-width: 640px; margin-bottom: 28px; padding: 12px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.stat-top p { margin: 0; grid-column: 1 / -1; }
+/* One set of columns for all rows, so names line up whether or not a row has a ×n count. */
+.stat-top .trade-line { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.stat-top .price { justify-self: end; }
+.stat-top .muted small { display: block; font-size: 12px; line-height: 1.2; }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.trade-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; padding-block: 2px; }
+.trade-line .nm { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body class="ro">
+<header class="top gutter">
+  <div class="wrap">
+    <a class="brand" href="#collection">Pokémon</a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#collection" data-tab="collection">Collection</a>
+      <a href="#stats" data-tab="stats">Stats</a>
+    </nav>
+    <div class="account" id="who" hidden><span id="who-email"></span><button type="button" class="link" id="signout">Sign out</button></div>
+  </div>
+</header>
+
+<main class="wrap gutter">
+  <p class="status" id="status" role="status">Loading the card list…</p>
+  <button type="button" class="btn danger" id="discard" hidden>Discard unsaved changes</button>
+  <form class="login" id="login" hidden>
+    <p id="login-intro">Sign in to track your cards.</p>
+    <input type="email" id="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+    <input type="password" id="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+    <button type="submit" class="btn primary" id="login-go">Sign in</button>
+    <p class="login-alt">
+      <button type="button" class="link" data-mode="signup">Create an account</button>
+      <button type="button" class="link" data-mode="signin">Back to sign in</button>
+    </p>
+  </form>
+
+  <section id="view-collection">
+    <div class="head">
+      <div>
+        <h1>Collection</h1>
+        <p class="summary" id="summary"></p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Search by name or number" aria-label="Search cards">
+      <button type="button" class="btn" id="open-filters">Filters <span class="badge" id="filter-count" hidden></span></button>
+    </div>
+    <div class="sets" id="sets" role="group" aria-label="Sets">
+      <div class="chips" id="main-sets"></div>
+      <div class="chips" id="other-sets" role="group" aria-label="Other sets" hidden></div>
+    </div>
+    <div class="row count-row"><p class="count" id="count"></p><select class="chip per-row" aria-label="Cards per row"></select></div>
+    <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" hidden>No cards match these filters.</p>
+  </section>
+
+  <section id="view-stats" hidden>
+    <div class="head"><h1>Stats</h1></div>
+    <div class="worth" id="worth" hidden>
+      <span class="worth-value" id="worth-value"></span>
+      <span class="worth-label" id="worth-label"></span>
+      <button type="button" class="link worth-label" id="show-unpriced" hidden>Show which</button>
+    </div>
+    <h2 class="stat-h">Most valuable</h2>
+    <div class="stat-top" id="stat-top"></div>
+    <h2 class="stat-h">Sets</h2>
+    <div class="stat-sets" id="stat-sets"></div>
+  </section>
+
+</main>
+
+<nav class="tabbar" aria-label="Sections">
+  <a href="#collection" data-tab="collection">Collection</a>
+  <a href="#stats" data-tab="stats">Stats</a>
+</nav>
+
+<dialog class="sheet" id="filters" aria-label="Filters">
+  <div class="sheet-in">
+    <div class="sheet-head"><h2>Filters</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+    <div class="groups" id="filter-groups"></div>
+    <div class="sheet-foot">
+      <button type="button" class="btn quiet" id="clear-filters">Clear filters</button>
+      <button type="button" class="btn primary" data-close>Show cards</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="sheet" id="card" aria-label="Card details"><div class="sheet-in" id="card-body"></div></dialog>
+
+<script>
+// Supabase project settings. The publishable (anon) key is meant to ship in
+// page code; the row level security in supabase.sql is what protects the data.
+// Empty until the Pokémon project exists (plan Task 5); the page then says sync isn't set up.
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";
+
+const $ = (s) => document.querySelector(s);
+const MAX_COPIES = 999;  // matches the check in supabase.sql
+// TCGdex writes Pokemon without the accent.
+const CATEGORY = { Pokemon: "Pokémon", Trainer: "Trainer", Energy: "Energy" };
+
+let setOrder = [], cards = [], sets = [], byId = {}, COLS, ROWS, BUILD = "", prices = {}, pricesDate = null, user = null, flushTimer;
+let sessionKnown = false, loadedOnce = false;  // has auth answered; has this visit loaded from Supabase
+const f = { set: "all", q: "", show: "all", rarity: "", category: "", energy: "", sort: "set" };
+
+// The device keeps the last saved state (instant start, offline browsing) and
+// the changes not yet saved, so taps made without signal survive closing the app.
+// Saves are absolute and the last one wins: right for one person's collection,
+// but if two devices are edited offline at the same time, the later save stands.
+const local = {
+  get(k, fallback) {
+    try { return JSON.parse(localStorage.getItem(k)) ?? fallback; }
+    catch (e) { console.warn(`Ignoring unreadable ${k}:`, e); return fallback; }
+  },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { console.warn(`Couldn't keep ${k} on this device:`, e); return false; }
+  },
+};
+let saved = local.get("pk-saved", {});                                 // card id -> copies, as last read
+const pending = new Map(Object.entries(local.get("pk-pending", {})));  // card id -> copies, not yet saved
+let owner = local.get("pk-owner", null);  // account the device copy belongs to; set once it has loaded
+// Reverse holos are their own cards, hidden unless shown; the choice is kept on this device like Per row.
+f.reverse = local.get("pk-reverse", false) ? "show" : "hide";
+const inView = (c) => f.reverse === "show" || !c.reverse;
+
+function keep() {
+  const ok = [local.set("pk-saved", saved), local.set("pk-pending", Object.fromEntries(pending)), local.set("pk-owner", owner)].every(Boolean);
+  if (!ok) status("This device can't store your changes (storage full or private browsing). Stay online until they're saved.", true);
+  return ok;
+}
+
+const sb = SUPABASE_URL && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+// Changes need data this account has loaded at least once on this device;
+// counting up from an empty copy would overwrite the real numbers.
+const editable = () => !!user && owner === user.id;
+const qty = (c) => (pending.has(c.id) ? pending.get(c.id) : saved[c.id] || 0);
+const status = (msg, err = false) => { const e = $("#status"); e.textContent = msg; e.classList.toggle("err", err); };
+const fmt = (x) => x.toLocaleString();
+const many = (n, word) => `${fmt(n)} ${n === 1 ? word : `${word}s`}`;
+const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" });
+const euro = (x) => (x == null ? "" : money.format(x));
+const hasWords = (hay, q) => q.split(/\s+/).every((w) => hay.includes(w));  // every typed word, in any order
+const IDLE = "All changes saved.";
+const SORTS = [["set", "Set and number"], ["price-desc", "Price, high to low"], ["price-asc", "Price, low to high"], ["name", "Name"]];
+const SORTERS = {  // stable sorts: ties keep set order; unpriced cards go last
+  "price-desc": (a, b) => (prices[b.id] ?? -1) - (prices[a.id] ?? -1),
+  "price-asc": (a, b) => (prices[a.id] ?? Infinity) - (prices[b.id] ?? Infinity) || 0,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+const sorted = (list) => (SORTERS[f.sort] ? [...list].sort(SORTERS[f.sort]) : list);
+// Saves and loads run one at a time in the order asked, so a load can never
+// land between a save and the tap after it, and two loads never race.
+let chain = Promise.resolve();
+const serial = (fn) => (chain = chain.then(fn).catch((e) => status(`Something went wrong: ${e.message}`, true)));
+const schedule = () => { clearTimeout(flushTimer); flushTimer = setTimeout(() => serial(flush), 600); };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+
+// Art is packed 40 to a sheet (see build.py); a card's sheet and slot follow from its index.
+function sprite(node, c) {
+  const per = COLS * ROWS, p = c.i % per;
+  node.style.backgroundImage = `url(sheets/${Math.floor(c.i / per)}.webp?v=${BUILD})`;
+  node.style.backgroundPosition = `${(p % COLS) / (COLS - 1) * 100}% ${Math.floor(p / COLS) / (ROWS - 1) * 100}%`;
+}
+const artIO = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    sprite(e.target, byId[e.target.dataset.id]);
+    artIO.unobserve(e.target);
+  }
+}, { rootMargin: "800px 0px" });
+
+function makeTile(c, label) {
+  const tile = el("div", "tile");
+  const frame = el("div", "frame");
+  const art = el("button", "art", c.art ? "" : c.name);
+  art.type = "button"; art.dataset.id = c.id; art.setAttribute("aria-label", label || `${c.name}, details`);
+  if (c.art) artIO.observe(art);
+  const qtyEl = el("span", "qty"); qtyEl.hidden = true;
+  const add = el("button", "add", "+");
+  add.type = "button"; add.dataset.id = c.id;
+  frame.append(art, qtyEl, add);
+  // A reverse holo shows its regular card's picture (build.py): say which one this is.
+  if (c.reverse) frame.append(el("span", "rev", "Reverse holo"));
+  const meta = el("div", "meta");
+  meta.append(el("span", "", `${c.set} ${c.no}`), el("span", "price", euro(prices[c.id])));
+  tile.append(frame, el("div", "name", c.name), meta);
+  return { tile, qty: qtyEl, add };
+}
+
+// Cards per row: one choice for every card grid, kept on this device, since a phone and a PC want different counts.
+// 0 is auto: each grid fits what its width allows.
+function setPerRow(n) {
+  document.documentElement.style.setProperty("--grid-cols", n ? `repeat(${n}, minmax(0, 1fr))` : "");
+  for (const s of document.querySelectorAll("select.per-row")) s.value = n || "";
+  local.set("pk-per-row", n);
+}
+for (const s of document.querySelectorAll("select.per-row")) {
+  s.append(new Option("Per row: auto", ""), ...Array.from({ length: 11 }, (_, i) => new Option(`${i + 2} per row`, i + 2)));
+  s.addEventListener("change", () => setPerRow(+s.value));
+}
+setPerRow(local.get("pk-per-row", 0));
+
+/* ---------- Collection ---------- */
+
+function buildCollection() {
+  const frag = document.createDocumentFragment();
+  const rank = Object.fromEntries(sets.map((s, i) => [s.id, i]));
+  setOrder = [...cards].sort((a, b) => rank[a.set] - rank[b.set] || a.i - b.i);  // the grid follows the set order
+  for (const c of setOrder) {
+    c.t = makeTile(c);
+    c.t.add.setAttribute("aria-label", `Add a copy of ${c.name}`);
+    frag.append(c.t.tile);
+  }
+  $("#grid").append(frag);
+  $("#grid").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const c = byId[b.dataset.id];
+    if (b.classList.contains("add")) { if (editable()) changeOwned(c, 1); }
+    else openCard(c);
+  });
+
+  setChips($("#sets"), (set) => { f.set = set; applyFilters(); });
+  $("#q").addEventListener("input", (e) => { f.q = e.target.value.trim().toLowerCase(); applyFilters(); });
+
+  // Options in the order the cards first show them, which is set and number order (Pokémon rarities vary by era).
+  const seen = (pick) => [...new Set(cards.flatMap(pick))];
+  const groups = [
+    ["sort", "Sort by", SORTS],
+    ["show", "Show", [["all", "All cards"], ["owned", "Owned"], ["missing", "Missing"], ["unpriced", "Owned, no price"]]],
+    ["reverse", "Reverse holos", [["hide", "Hide"], ["show", "Show"]]],
+    ["rarity", "Rarity", [["", "Any"], ...seen((c) => [c.rarity]).map((r) => [r, r])]],
+    ["category", "Category", [["", "Any"], ...Object.entries(CATEGORY)]],
+    ["energy", "Energy", [["", "Any"], ...seen((c) => c.energy).map((e) => [e, e])]],
+  ];
+  $("#filter-groups").replaceChildren(...groups.map(([key, title, opts]) => {
+    const g = el("div", "group");
+    const row = el("div", "chips");
+    for (const [v, label] of opts) {
+      const b = el("button", "chip", label);
+      b.type = "button"; b.dataset.key = key; b.dataset.value = v;
+      row.append(b);
+    }
+    g.append(el("h3", "", title), row);
+    return g;
+  }));
+  $("#filter-groups").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    f[b.dataset.key] = b.dataset.value;
+    if (b.dataset.key === "sort") for (const c of sorted(setOrder)) $("#grid").append(c.t.tile);  // moves the tiles into the new order
+    applyFilters();
+    if (b.dataset.key === "reverse") { local.set("pk-reverse", f.reverse === "show"); renderAll(); }  // counts and set progress change too
+  });
+  $("#open-filters").addEventListener("click", () => $("#filters").showModal());
+  $("#show-unpriced").addEventListener("click", () => {  // on Stats; the cards it means are on Collection
+    // Start from no filters: a search or set left on Collection would hide cards the label just counted.
+    Object.assign(f, { set: "all", q: "", show: "unpriced", rarity: "", category: "", energy: "" });
+    $("#q").value = "";
+    applyFilters();
+    location.hash = "collection";
+  });
+  $("#clear-filters").addEventListener("click", () => { Object.assign(f, { show: "all", rarity: "", category: "", energy: "" }); applyFilters(); });
+}
+
+const inSet = (c, set) => set === "all" || (set === "other" ? c.other : c.set === set);
+
+// Set chips in a box of two strips: All, the main sets and Other sets; then the other sets, shown while one is picked.
+function setChips(box, pick) {
+  const chip = (id, label) => {
+    const b = el("button", "chip");
+    b.type = "button"; b.dataset.set = id;
+    const bar = el("span", "progress"); bar.append(el("i"));
+    b.append(el("span", "", label), el("small"), bar);
+    return b;
+  };
+  const [main, other] = box.children;
+  // Every set the build lists is a main set today; Other sets shows only if one isn't.
+  const others = sets.filter((s) => !s.main);
+  main.replaceChildren(chip("all", "All sets"), ...sets.filter((s) => s.main).map((s) => chip(s.id, s.name)), ...(others.length ? [chip("other", "Other sets")] : []));
+  other.replaceChildren(...others.map((s) => chip(s.id, s.name)));
+  box.addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) pick(b.dataset.set); });
+}
+
+// Other sets stays marked, with its strip open, while one of its sets is picked.
+function markSets(box, set) {
+  const inOther = set === "other" || sets.some((s) => s.id === set && !s.main);
+  for (const b of box.querySelectorAll(".chip")) b.setAttribute("aria-pressed", b.dataset.set === set || (b.dataset.set === "other" && inOther));
+  box.children[1].hidden = !inOther;
+}
+
+// Each chip's count and bar: how many of the set's cards `has` is true for.
+function countSets(box, has) {
+  for (const b of box.querySelectorAll(".chip")) {
+    const pool = cards.filter((c) => inSet(c, b.dataset.set) && inView(c)), n = pool.filter(has).length;
+    b.querySelector("small").textContent = `${fmt(n)} / ${fmt(pool.length)}`;
+    b.querySelector(".progress i").style.width = `${(n / pool.length) * 100}%`;
+  }
+}
+
+function matches(c) {
+  if (!inSet(c, f.set)) return false;
+  const own = qty(c) > 0;
+  // Show which (owned, no price) lists every such card, hidden reverse holos too: the value counts them.
+  if (!inView(c) && f.show !== "unpriced") return false;
+  if ((f.show === "owned" && !own) || (f.show === "missing" && own) || (f.show === "unpriced" && (!own || prices[c.id] != null))) return false;
+  if (f.rarity && c.rarity !== f.rarity) return false;
+  if (f.category && c.category !== f.category) return false;
+  if (f.energy && !c.energy.includes(f.energy)) return false;
+  return !f.q || hasWords(`${c.name} ${c.set} ${c.no} ${c.set}${c.no}`.toLowerCase(), f.q);
+}
+
+// Filters apply on filter changes only, so a card you just marked stays put
+// under "Missing" until you change the view; a mis-tap is easy to undo.
+function applyFilters() {
+  for (const c of cards) c.t.tile.hidden = !matches(c);
+  for (const b of $("#filter-groups").querySelectorAll(".chip")) b.setAttribute("aria-pressed", f[b.dataset.key] === b.dataset.value);
+  markSets($("#sets"), f.set);
+  const active = ["rarity", "category", "energy"].filter((k) => f[k]).length + (f.show !== "all");
+  $("#filter-count").hidden = !active;
+  $("#filter-count").textContent = active;
+  renderCount();
+}
+
+function renderCount() {
+  const shown = cards.filter((c) => !c.t.tile.hidden);
+  $("#count").textContent = `${many(shown.length, "card")} shown, ${fmt(shown.filter((c) => qty(c) > 0).length)} owned`;
+  $("#empty").hidden = shown.length > 0;
+}
+
+
+function renderCollection() {
+  document.body.classList.toggle("ro", !editable());
+  let owned = 0, copies = 0, worth = 0, unpriced = 0;
+  for (const c of cards) {
+    const k = qty(c);
+    c.t.tile.classList.toggle("missing", !k);
+    c.t.qty.hidden = !k;
+    c.t.qty.textContent = k;
+    if (!k) continue;
+    if (prices[c.id] == null) unpriced++; else worth += k * prices[c.id];  // the value counts hidden reverse holos too
+    if (inView(c)) { owned++; copies += k; }
+  }
+  $("#summary").replaceChildren("You own ", el("strong", "num", fmt(owned)), ` of ${fmt(cards.filter(inView).length)} cards (${fmt(copies)} copies).`);
+  // The value counter: every copy you own at its printing's Cardmarket trend price, recounted on each change.
+  $("#worth").hidden = !pricesDate;
+  $("#worth-value").textContent = euro(worth);
+  $("#worth-label").textContent = `Collection value at Cardmarket trend prices, ${pricesDate}`
+    + (unpriced ? `. ${fmt(unpriced)} owned ${unpriced === 1 ? "card has" : "cards have"} no price.` : "");
+  $("#show-unpriced").hidden = !unpriced;
+  countSets($("#sets"), (c) => qty(c) > 0);
+  renderCount();
+}
+
+function changeOwned(c, delta) {
+  pending.set(c.id, Math.min(MAX_COPIES, Math.max(0, qty(c) + delta)));
+  if (keep()) status("Saving…");
+  schedule();
+  renderAll();
+}
+
+/* ---------- Card details ---------- */
+
+let sheetCard = null;
+function openCard(c) {
+  sheetCard = c;
+  renderCard();
+  if (!$("#card").open) $("#card").showModal();
+}
+
+function stepper(label, value, onStep, enabled) {
+  const row = el("div", "stepper");
+  const minus = el("button", "", "−"), plus = el("button", "", "+");
+  minus.type = plus.type = "button";
+  minus.setAttribute("aria-label", `Remove one, ${label}`); plus.setAttribute("aria-label", `Add one, ${label}`);
+  minus.disabled = !enabled || value <= 0; plus.disabled = !enabled;
+  minus.onclick = () => onStep(-1); plus.onclick = () => onStep(1);
+  row.append(el("span", "", label), minus, el("output", "", value), plus);
+  return row;
+}
+
+function renderCard() {
+  const c = sheetCard; if (!c) return;
+  // The sheet is rebuilt on every change; put keyboard focus back on the same control.
+  const focused = $("#card-body").contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
+  const head = el("div", "sheet-head");
+  const close = el("button", "close", "×"); close.type = "button"; close.dataset.close = ""; close.setAttribute("aria-label", "Close");
+  head.append(el("h2", "", c.name), close);
+
+  const shot = el("div", "shot");
+  if (c.art) sprite(shot, c);  // the sharp picture loads over it
+  if (c.image) {
+    const img = el("img"); img.alt = c.name; img.decoding = "async"; img.src = c.image;
+    img.onerror = () => img.remove();
+    shot.append(img);
+  }
+
+  const facts = el("div", "facts");
+  if (c.reverse) facts.append(el("p", "muted", "Reverse holo. The picture is the regular card's; the reverse holo has a shiny background."));
+  const tags = el("div", "tags");
+  tags.append(el("span", "tag", `${sets.find((s) => s.id === c.set).name} ${c.no}`), el("span", "tag", c.rarity),
+    el("span", "tag", CATEGORY[c.category] || c.category));
+  for (const e of c.energy) tags.append(el("span", "tag", e));
+  facts.append(tags);
+  const price = el("div");
+  if (prices[c.id] != null) price.append(el("div", "price-big", euro(prices[c.id])), el("div", "muted", `Cardmarket trend price${c.reverse ? " of the reverse holo" : ""}, ${pricesDate}`));
+  else price.append(el("div", "muted", "No Cardmarket price for this card."));
+  // Cardmarket pages are addressed by name, not by the product id in its price files, so link to
+  // a search for the name; it lists every printing.
+  const market = el("a", "btn", "Find on Cardmarket");
+  market.href = `https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(c.name)}`;
+  market.target = "_blank"; market.rel = "noopener";
+  price.append(market);
+  price.style.display = "grid"; price.style.gap = "6px"; price.style.justifyItems = "start";
+  facts.append(price, stepper("Owned", qty(c), (d) => changeOwned(c, d), editable()));
+  const body = el("div", "detail"); body.append(shot, facts);
+  $("#card-body").replaceChildren(head, body);
+  if (focused) [...$("#card-body").querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === focused && !x.disabled)?.focus();
+}
+
+for (const dlg of document.querySelectorAll("dialog.sheet")) {
+  dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+}
+$("#card").addEventListener("close", () => { sheetCard = null; });
+
+/* ---------- Stats ---------- */
+
+function renderStats() {
+  // Set progress counts the cards in view: reverse holos only while they're shown.
+  $("#stat-sets").replaceChildren(...sets.map((s) => {
+    const pool = cards.filter((c) => c.set === s.id && inView(c)), x = pool.filter((c) => qty(c) > 0).length, y = pool.length;
+    const row = el("div", "stat-set"); row.dataset.set = s.id;
+    const head = el("div", "stat-line"); head.append(el("strong", "", s.name), el("span", "num", `${Math.floor((x / y) * 100)}%`));
+    const bar = el("span", "progress"), fill = el("i"); fill.style.width = `${(x / y) * 100}%`; bar.append(fill);
+    row.append(head, bar, el("span", "num", `${fmt(x)} of ${fmt(y)} cards`));
+    return row;
+  }));
+  // Your ten dearest cards by trend price, each with how many copies you have; hidden reverse holos count, as in the value.
+  const top = cards.filter((c) => qty(c) > 0 && prices[c.id] != null).sort((a, b) => prices[b.id] - prices[a.id]).slice(0, 10);
+  $("#stat-top").replaceChildren(...(top.length ? top.map((c) => {
+    const line = el("div", "trade-line");
+    const nm = el("button", "nm", c.name); nm.type = "button"; nm.dataset.id = c.id; nm.onclick = () => openCard(c);
+    // "Reverse holo" on a line of its own, so it doesn't widen the column and cut the names short on a phone.
+    const where = el("span", "muted", `${c.set} ${c.no}`);
+    if (c.reverse) where.append(el("small", "", "Reverse holo"));
+    line.append(el("span", "num", qty(c) > 1 ? `×${qty(c)}` : ""), nm, where, el("span", "price", euro(prices[c.id])));
+    return line;
+  }) : [el("p", "muted", pricesDate ? "Cards you own with a price show up here." : "Prices aren't loaded.")]));
+}
+
+/* ---------- Views ---------- */
+
+function route() {
+  let h = "";
+  try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { console.warn("Ignoring a malformed address:", e); }
+  const view = h === "stats" ? "stats" : "collection";
+  const from = document.activeElement;
+  for (const v of ["collection", "stats"]) $(`#view-${v}`).hidden = v !== view;
+  for (const a of document.querySelectorAll("[data-tab]")) {
+    if (a.dataset.tab === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  renderAll();
+  window.scrollTo(0, 0);
+  // A link used inside the view that just closed (Show which) would leave keyboard and screen-reader focus on nothing.
+  if (from?.closest("section[hidden]")) {
+    const to = $(`#view-${view} h1`);
+    to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  }
+}
+
+function renderAll() {
+  renderCollection();
+  if (!$("#view-stats").hidden) renderStats();
+  if ($("#card").open) renderCard();
+}
+
+/* ---------- Sync ---------- */
+
+async function flush() {
+  if (!editable() || !pending.size) return;
+  const owned = new Map(pending), uid = user.id;
+  let error;
+  try {
+    ({ error } = await sb.from("owned").upsert([...owned].map(([card_id, n]) => ({ user_id: uid, card_id, n }))));
+  } catch (e) {
+    error = e;
+  }
+  if (user?.id !== uid) return;  // signed out or switched account during the save
+  if (error) {
+    const n = pending.size, what = `${fmt(n)} change${n > 1 ? "s" : ""}`;
+    if (error.code) {  // the database refused the request; sending it again can't succeed
+      status(`${what} refused by the database (${error.message}). They're kept on this device.`, true);
+      $("#discard").hidden = false;  // otherwise the queue, and sign-out, stay stuck
+    } else {           // no connection: try again later, and on reconnect or reopening the app
+      status(`${what} not saved yet: no connection. They're kept on this device and save once you're back online.`, true);
+      clearTimeout(flushTimer);
+      flushTimer = setTimeout(() => serial(flush), 15000);
+    }
+    return;
+  }
+  // Writes are absolute, so anything that only partly landed before an error
+  // is simply sent again next time.
+  for (const [id, n] of owned) {
+    if (n > 0) saved[id] = n; else delete saved[id];
+    if (pending.get(id) === n) pending.delete(id);  // a tap made during the save stays pending
+  }
+  keep();
+  $("#discard").hidden = true;
+  if (!pending.size) status(IDLE);
+}
+
+// Every card one account owns. Keyset paging: the API caps a response at 1000
+// rows, and offset paging would skip a row if another device zeroed one mid-read.
+async function fetchOwned(uid) {
+  const rows = {};
+  for (let last = ""; ;) {
+    const { data, error } = await sb.from("owned").select("card_id,n").eq("user_id", uid).gt("n", 0).gt("card_id", last).order("card_id").limit(1000);
+    if (error) throw error;
+    for (const r of data) rows[r.card_id] = r.n;
+    if (data.length < 1000) return rows;
+    last = data[data.length - 1].card_id;
+  }
+}
+
+async function load() {
+  if (!user) return;
+  let owned;
+  try { owned = await fetchOwned(user.id); } catch (error) { return loadFailed(error); }
+  saved = owned;
+  owner = user.id;
+  loadedOnce = true;
+  keep();
+  renderAll();
+  status(pending.size ? "Saving…" : IDLE);
+  if (pending.size) serial(flush);
+}
+
+function loadFailed(error) {
+  const why = error.code ? error.message : "no connection";
+  status(`Couldn't load your saved data (${why}). ${editable() ? "Showing the copy kept on this device." : "Changes are off until it loads."}`, true);
+}
+
+function onSession(session) {
+  const before = user?.id;
+  user = session?.user || null;
+  sessionKnown = true;
+  if (user && owner && owner !== user.id) {  // another account: this device's copy isn't theirs
+    saved = {}; pending.clear(); owner = null; keep();
+  }
+  // Supabase's email links come back with tokens or an error in the address; don't leave them there.
+  if (/access_token|error_description/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  $("#login").hidden = !!user;
+  $("#who").hidden = !user;
+  $("#who-email").textContent = user?.email || "";
+  renderAll();
+  if (!user) status("");
+  else if (user.id !== before) { status("Loading your collection…"); serial(flush); serial(load); }
+}
+
+let loginMode = "signin";
+const LOGIN = {  // intro, button, which inputs show, password autocomplete, which mode links show
+  signin: ["Sign in to track your cards.", "Sign in", true, true, "current-password", ["signup"]],
+  signup: ["Create an account to track your cards.", "Create account", true, true, "new-password", ["signin"]],
+};
+function setLoginMode(mode) {
+  const [intro, go, email, password, auto, links] = LOGIN[mode];
+  loginMode = mode;
+  $("#login-intro").textContent = intro;
+  $("#login-go").textContent = go;
+  $("#email").hidden = !email; $("#email").required = email;
+  $("#password").hidden = !password; $("#password").required = password;
+  $("#password").autocomplete = auto || "off";
+  $("#password").minLength = mode === "signup" ? 8 : 0;
+  for (const b of document.querySelectorAll(".login-alt [data-mode]")) b.hidden = !links.includes(b.dataset.mode);
+}
+
+function connect() {
+  setLoginMode("signin");
+  if (!sb) {
+    sessionKnown = true;
+    status("Sync isn't set up: add your Supabase URL and key at the top of the page's script.", true);
+    return;
+  }
+  const linkError = new URLSearchParams(location.hash.slice(1)).get("error_description");
+  if (linkError) status(`That email link didn't work: ${linkError}. Ask for a new one below.`, true);
+  // Supabase calls must not run inside the auth callback itself, hence the timeout.
+  sb.auth.onAuthStateChange((event, session) => setTimeout(() => onSession(session), 0));
+  document.querySelector(".login-alt").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mode]");
+    if (b) { setLoginMode(b.dataset.mode); status(""); }
+  });
+  $("#login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("#email").value.trim(), password = $("#password").value;
+    // Links in Supabase's emails come back to this page; its address must be in the project's redirect URLs.
+    const back = location.origin + location.pathname;
+    if (loginMode === "signin") {
+      status("Signing in…");
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return status(`Couldn't sign in: ${error.message}`, true);
+    } else if (loginMode === "signup") {
+      status("Creating your account…");
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: back } });
+      if (error) return status(`Couldn't create the account: ${error.message}`, true);
+      // Back to Sign in either way, so the form shows Sign in after a later sign-out.
+      setLoginMode("signin");
+      if (!data.session) status(`Check ${email} for a confirmation link, then sign in.`);
+    }
+    $("#password").value = "";
+  });
+  $("#signout").addEventListener("click", async () => {
+    await serial(flush);
+    if (pending.size) { status("Some changes aren't saved yet. Sign out once you have a connection.", true); return; }
+    const { error } = await sb.auth.signOut();
+    if (error) { status(`Couldn't sign out: ${error.message}`, true); return; }
+    saved = {}; owner = null; keep(); renderAll();
+  });
+  $("#discard").addEventListener("click", () => {
+    const n = pending.size;
+    if (!confirm(`Discard ${n} unsaved change${n > 1 ? "s" : ""}? This can't be undone.`)) return;
+    pending.clear(); keep();
+    $("#discard").hidden = true;
+    serial(load);
+  });
+  window.addEventListener("online", () => serial(flush));
+  document.addEventListener("visibilitychange", () => {
+    if (!user) return;
+    if (document.visibilityState === "hidden") { clearTimeout(flushTimer); serial(flush); }
+    else { serial(flush); serial(load); }  // back in the app: send what's queued, then pick up changes made elsewhere
+  });
+}
+
+async function boot() {
+  try {
+    // no-cache: revalidate on every load, so a new set shows up as soon as it's published.
+    const res = await fetch("cards.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    ({ cards, sets } = data);
+    BUILD = data.build || "";
+    [, , COLS, ROWS] = data.tile;
+    // Newest set first: it's the one being opened. Promos, bundles and starter boxes stay last.
+    sets = [...sets.filter((s) => s.main).reverse(), ...sets.filter((s) => !s.main)];
+  } catch (e) {
+    status(`Couldn't load the card list (${e.message}). Reload the page to try again.`, true);
+    return;
+  }
+  const main = new Set(sets.filter((s) => s.main).map((s) => s.id));
+  cards.forEach((c, i) => {
+    c.i = i; byId[c.id] = c; c.other = !main.has(c.set);  // outside the main sets: under the Other sets chip
+  });
+  try {  // prices are optional: the page works without them
+    const res = await fetch("prices.json", { cache: "no-cache" });
+    if (res.ok) {
+      const p = await res.json();
+      prices = p.trend;
+      pricesDate = new Date(p.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    }
+  } catch (e) {
+    console.warn("No prices:", e);
+  }
+  buildCollection();
+  applyFilters();
+  window.addEventListener("hashchange", route);
+  route();
+  connect();
+}
+boot();
+</script>
+</body>
+</html>

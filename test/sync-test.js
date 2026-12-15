@@ -1,0 +1,189 @@
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Headless Chromium may report the page as hidden; the resume handler needs "visible".
+Object.defineProperty(document, "visibilityState", { get: () => "visible", configurable: true });
+const resume = () => document.dispatchEvent(new Event("visibilitychange"));
+
+(async () => {
+  const out = [], ok = (name, cond) => out.push((cond ? "PASS " : "FAIL ") + name);
+  try {
+    while (!cards.length) await sleep(100);  // cards.json is real I/O, not virtual time
+    await sleep(300);
+    const c = byId["30th-001"], add = c.t.add;
+    const server = () => __db.find((r) => r.card_id === c.id && r.user_id === "u1")?.n;
+    const queued = () => JSON.parse(localStorage.getItem("pk-pending") || "{}");
+    const removeOne = (x = c) => { x.t.tile.querySelector(".art").click(); $("#card-body .stepper button").click(); $("#card").close(); };
+    const visible = () => cards.filter((x) => !x.t.tile.hidden);
+    const chip = (key, value) => document.querySelector(`#filter-groups .chip[data-key="${key}"][data-value="${value}"]`).click();
+    const search = (q) => { $("#q").value = q; $("#q").dispatchEvent(new Event("input")); };
+    const setLine = (id) => (document.querySelector(`#stat-sets [data-set="${id}"]`)?.textContent ?? "").match(/(\d+) of (\d+) cards/);
+
+    if (location.search.includes("restart")) {
+      await sleep(1000);
+      ok("a change queued before closing the app saves on the next start", server() === 5 && qty(c) === 5 && !Object.keys(queued()).length);
+      ok("the Per row picked before closing the app applies on the next start", getComputedStyle($("#grid")).gridTemplateColumns.split(" ").length === 5
+        && [...document.querySelectorAll("select.per-row")].every((s) => s.value === "5"));
+      ok("reverse holos shown before closing the app are shown on the next start", visible().filter((x) => x.reverse).length === 161);
+    } else {
+      ok("signed-out view is read-only", document.body.classList.contains("ro") && !$("#login").hidden);
+      ok("there is no Forgot password link", !document.querySelector('[data-mode="reset"]'));
+      document.querySelector('.login-alt [data-mode="signup"]').click();
+      $("#email").value = "new@example.com"; $("#password").value = "longenough"; $("#login").requestSubmit();
+      await sleep(300);
+      ok("Create account signs in straight away", __signups.includes("new@example.com") && $("#login").hidden
+        && $("#who-email").textContent === "new@example.com");
+      $("#signout").click(); await sleep(300);
+      ok("after signing out, the form offers Sign in again", !$("#login").hidden && $("#login-go").textContent === "Sign in");
+
+      localStorage.setItem("rb-saved", '{"ogn-001-298":4}');  // what the Riftbound page keeps on the same origin
+      $("#email").value = "me@example.com"; $("#password").value = "pw"; $("#login").requestSubmit();
+      await sleep(10);
+      add.click();
+      await sleep(1000);
+      ok("taps before the first load on a new device are ignored", qty(c) === 2 && server() === 2 && __calls === 0);
+      ok("loads all 1202 saved rows across 1000-row pages", Object.keys(saved).length === 1202);
+
+      add.click(); add.click(); add.click();
+      await sleep(1000);
+      ok("three quick taps saved in one request", __calls === 1 && server() === 5);
+      ok("Riftbound's saved data is left alone", localStorage.getItem("rb-saved") === '{"ogn-001-298":4}'
+        && JSON.parse(localStorage.getItem("pk-saved"))[c.id] === 5);
+      ok("the tile shows the count", c.t.qty.textContent === "5" && !c.t.tile.classList.contains("missing"));
+
+      // Reverse holos: hidden by default everywhere but worth.
+      const rev = byId["me05-001|reverse"];
+      ok("reverse holos are hidden by default", local.get("pk-reverse", null) === null && visible().length === 452
+        && !visible().some((x) => x.reverse) && $("#count").textContent.startsWith("452 cards"));
+      location.hash = "stats"; await sleep(50);
+      ok("set progress leaves hidden reverse holos out", setLine("me05")?.[2] === "120");
+      const worth = () => $("#worth-value").textContent;
+      const before = worth();
+      rev.t.add.click(); await sleep(50);
+      ok("hidden reverse holos still count in worth", prices[rev.id] > 0
+        && worth() === euro(cards.reduce((s, x) => s + qty(x) * (prices[x.id] || 0), 0)) && worth() !== before
+        && setLine("me05")?.[1] === "1");  // me05-002 from the database; the reverse holo isn't counted while hidden
+      location.hash = "collection"; await sleep(50);
+      chip("reverse", "show");
+      ok("showing reverse holos adds them and is kept", visible().filter((x) => x.reverse).length === 161
+        && local.get("pk-reverse") === true && $("#count").textContent.startsWith("613 cards"));
+      openCard(rev); await sleep(50);
+      ok("a reverse holo says so and has its own price", rev.t.tile.textContent.includes("Reverse holo")
+        && !byId["me05-001"].t.tile.textContent.includes("Reverse holo")
+        && $("#card-body").textContent.includes("Reverse holo") && $("#card-body").textContent.includes(euro(prices[rev.id])));
+      $("#card").close();
+      location.hash = "stats"; await sleep(50);
+      ok("shown, reverse holos count in set progress", setLine("me05")?.[2] === "194" && setLine("me05")?.[1] === "2");
+      location.hash = "collection"; await sleep(50);
+      removeOne(rev); await sleep(50);
+      chip("reverse", "hide");
+
+      location.hash = "stats"; await sleep(50);
+      const expected = cards.reduce((sum, x) => sum + qty(x) * (prices[x.id] || 0), 0);
+      ok("the value counter is on Stats, copies times trend price", !$("#view-stats").hidden && prices[c.id] > 0
+        && !$("#worth").hidden && worth() === euro(expected) && Math.abs(expected - 5 * prices[c.id] - prices["me05-002"]) < 1e-9);
+      ok("the shown count follows taps", $("#count").textContent.endsWith(", 2 owned"));  // this card and me05-002
+      ok("with every owned card priced, there's nothing to show", $("#show-unpriced").hidden);
+      const unpriced = byId["me06-001"], heldPrice = prices[unpriced.id];
+      delete prices[unpriced.id];
+      unpriced.t.add.click(); await sleep(50);
+      // Filters left on Collection must not hide what Show which promises.
+      search("zzz");
+      document.querySelector('#sets [data-set="me05"]').click();
+      chip("energy", "Fire");
+      $("#show-unpriced").focus(); $("#show-unpriced").click(); await sleep(50);
+      ok("after 'Show which' the keyboard focus is on the Collection heading, not lost", document.activeElement === $("#view-collection h1"));
+      ok("'Show which' on Stats opens Collection with exactly the owned cards without a price", !$("#view-collection").hidden
+        && visible().length === 1 && visible()[0] === unpriced && $("#worth-label").textContent.includes("1 owned card has no price"));
+      ok("'Show which' clears the search and set left on Collection, and says so", $("#q").value === ""
+        && document.querySelector('#sets [data-set="all"]').getAttribute("aria-pressed") === "true"
+        && [...$("#sets").querySelectorAll(".chip")].filter((x) => x.getAttribute("aria-pressed") === "true").length === 1);
+      removeOne(unpriced); await sleep(50);
+      prices[unpriced.id] = heldPrice;
+      chip("show", "all");
+
+      ok("the Classic Collection is a rarity of its own", (chip("rarity", "30th Classic Collection"), visible().length === 30)
+        && visible().every((x) => x.set === "30th-c"));
+      chip("rarity", "");
+      search("pikachu 030");
+      ok("name and number find one Pikachu", visible().length === 1 && visible()[0] === byId["30th-030"]);
+      search("");
+
+      const pressed = (sel) => document.querySelector(sel)?.getAttribute("aria-pressed") === "true";
+      const strip = [...document.querySelectorAll("#main-sets .chip")].map((b) => b.dataset.set);
+      ok("the set strip holds All sets and the four sets, newest first", strip.join() === "all,me06,30th,30th-c,me05" && pressed('#sets [data-set="all"]'));
+      document.querySelector('#sets [data-set="30th-c"]').click();
+      ok("a set chip shows only that set", visible().length === 30 && visible().every((x) => x.set === "30th-c"));
+      document.querySelector('#sets [data-set="all"]').click();
+      // Per row: kept on this device; auto fits the width again.
+      const perRow = () => [...document.querySelectorAll("select.per-row")], cols = () => getComputedStyle($("#grid")).gridTemplateColumns.split(" ").length;
+      const pickRow = (s, v) => { s.value = v; s.dispatchEvent(new Event("change")); }, autoCols = cols();
+      pickRow(perRow()[0], "2"); await sleep(50);
+      ok("Per row sets the collection's columns and is kept", perRow().length === 1 && autoCols !== 2 && cols() === 2 && local.get("pk-per-row") === 2);
+      pickRow(perRow()[0], ""); await sleep(50);
+      ok("Per row: auto fits the width again", cols() === autoCols && local.get("pk-per-row") === 0);
+      chip("sort", "price-desc");
+      const first = byId[$("#grid").firstElementChild.querySelector(".art").dataset.id];
+      ok("sorting by price puts the dearest shown card first", prices[first.id] === Math.max(...visible().map((x) => prices[x.id] ?? 0)));
+      chip("sort", "set");
+
+      add.click(); await sleep(620); add.click();  // second tap lands while the first save is in flight
+      await sleep(1000);
+      ok("a tap during a save is not lost", server() === 7 && qty(c) === 7 && !Object.keys(queued()).length);
+      removeOne();
+      await sleep(1000);
+      ok("the card sheet removes a copy", server() === 6);
+      c.t.tile.querySelector(".art").click();
+      const link = document.querySelector('#card-body a[href*="cardmarket.com"]');
+      ok("the card sheet links to Cardmarket for the card", new URL(link.href).searchParams.get("searchString") === "Exeggcute"
+        && link.href.includes("/Pokemon/") && link.target === "_blank");
+      $("#card").close();
+
+      __latency = 700;  // a slow load; the save below would finish first without serialising
+      resume(); await sleep(10); add.click();
+      await sleep(4000);
+      __latency = 50;
+      ok("a load running during a save doesn't bring back old counts", server() === 7 && qty(c) === 7);
+      __fail = true; add.click();
+      await sleep(1000);
+      ok("a failed save keeps the change on the device and says so", queued()[c.id] === 8 && server() === 7 && $("#status").classList.contains("err"));
+      __fail = false; resume();
+      await sleep(500);
+      ok("the queued change saves when the app comes back", server() === 8 && !Object.keys(queued()).length);
+
+      // Most valuable: a card and its reverse holo share a name, so the rows must tell them apart.
+      location.hash = "stats"; await sleep(50);
+      const pair = [byId["me06-001"], byId["me06-001|reverse"]];
+      for (const x of pair) x.t.add.click();
+      await sleep(50);
+      const topCards = [...document.querySelectorAll("#stat-top .nm")].map((b) => byId[b.dataset.id]);
+      const ownedPriced = cards.filter((x) => qty(x) > 0 && prices[x.id] != null).sort((a, b) => prices[b.id] - prices[a.id]);
+      ok("Most valuable lists your dearest owned cards, at most 10, dearest first", topCards.length > 0
+        && topCards.length === Math.min(10, ownedPriced.length) && topCards.every((x, i) => prices[x.id] === prices[ownedPriced[i].id]));
+      const topLines = [...document.querySelectorAll("#stat-top .trade-line")];
+      ok("a card you own several copies of shows how many", topLines.some((l) => l.querySelector(".num").textContent.startsWith("×"))
+        && topLines.every((l) => { const x = byId[l.querySelector(".nm").dataset.id]; return l.querySelector(".num").textContent === (qty(x) > 1 ? `×${qty(x)}` : ""); }));
+      const label = (row) => row && [...row.children].filter((e) => !e.matches(".price, .num")).map((e) => e.textContent).join(" ");
+      const rows = pair.map((x) => label(document.querySelector(`#stat-top .nm[data-id="${x.id}"]`)?.closest(".trade-line")));
+      ok("Most valuable tells a card from its reverse holo", rows.every(Boolean) && rows[0] !== rows[1] && rows[1].includes("Reverse holo"));
+      for (const x of pair) removeOne(x);
+      await sleep(50);
+      const [heldPrices, heldDate] = [prices, pricesDate];
+      prices = {}; pricesDate = null; renderAll();  // what a failed prices.json load leaves
+      ok("without prices, Stats hides the value and says prices aren't loaded", $("#worth").hidden && $("#stat-top").textContent === "Prices aren't loaded.");
+      prices = heldPrices; pricesDate = heldDate; renderAll();
+
+      location.hash = "%E0%A4%A"; await sleep(50);
+      ok("a malformed address opens the collection instead of breaking the page", !$("#view-collection").hidden);
+      __signOutFail = true; $("#signout").click();
+      await sleep(300);
+      ok("a failed sign-out keeps the device copy", JSON.parse(localStorage.getItem("pk-saved"))[c.id] === 8 && editable());
+      __signOutFail = false; $("#signout").click();
+      await sleep(300);
+      ok("sign-out clears the device copy", !localStorage.getItem("pk-saved").includes(c.id) && document.body.classList.contains("ro"));
+      location.hash = "stats"; await sleep(50);
+      ok("with nothing owned, Most valuable says so", ($("#stat-top")?.textContent ?? "").includes("Cards you own with a price show up here."));
+    }
+  } catch (e) {
+    out.push(`FAIL test crashed: ${e.message}`);
+  }
+  const pre = document.createElement("pre"); pre.id = "result"; pre.textContent = out.join("\n"); document.body.append(pre);
+})();
